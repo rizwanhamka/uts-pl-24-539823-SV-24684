@@ -1,0 +1,255 @@
+openapi: 3.0.3
+info:
+  title: Perpustakaan Mini - Fitur Peminjaman Buku
+  version: 1.0.0
+  license:
+    name: Tugas kuliah
+    url: https://github.com/rizwanhamka/uts-pl-24-539823-SV-24684
+  description: >
+    Kontrak API untuk fitur peminjaman buku. Semua endpoint memakai token Bearer
+    (Laravel Sanctum). Aturan bisnis: lama pinjam 7 hari, maksimal 3 pinjaman aktif
+    per akun. Urutan pemeriksaan saat meminjam: batas pinjaman, buku sudah dipinjam
+    akun ini, stok.
+servers:
+  - url: http://localhost:8000/api
+security:
+  - bearerAuth: []
+tags:
+  - name: Peminjaman
+    description: Meminjam, mengembalikan, dan melihat pinjaman.
+  - name: Buku
+    description: Perilaku buku yang berubah karena fitur peminjaman.
+paths:
+  /peminjaman:
+    get:
+      tags: [Peminjaman]
+      operationId: daftarPeminjaman
+      summary: Daftar pinjaman milik akun yang sedang login
+      description: Hanya mengembalikan pinjaman milik akun pemilik token, terbaru lebih dulu.
+      responses:
+        '200':
+          description: Daftar pinjaman (boleh kosong).
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Peminjaman'
+        '401':
+          $ref: '#/components/responses/TidakTerautentikasi'
+    post:
+      tags: [Peminjaman]
+      operationId: pinjamBuku
+      summary: Meminjam satu buku
+      description: >
+        Mengurangi stok buku 1 dan menetapkan jatuh tempo 7 hari dari hari ini.
+        Ditolak dengan 422 jika batas 3 pinjaman aktif tercapai, buku sedang
+        dipinjam akun ini, atau stok habis.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [buku_id]
+              properties:
+                buku_id:
+                  type: integer
+                  example: 3
+      responses:
+        '201':
+          description: Buku berhasil dipinjam.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PeminjamanDibuat'
+        '401':
+          $ref: '#/components/responses/TidakTerautentikasi'
+        '422':
+          description: >
+            Ditolak. Bisa berupa pelanggaran aturan bisnis (ada field kode) atau
+            kegagalan validasi input (ada field errors, mis. buku_id tidak ada).
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/PelanggaranAturan'
+                  - $ref: '#/components/schemas/KesalahanValidasi'
+              examples:
+                batasTercapai:
+                  summary: Permintaan ke-4 saat sudah ada 3 pinjaman aktif
+                  value:
+                    message: 'Batas pinjaman tercapai: maksimal 3 pinjaman aktif per akun.'
+                    kode: batas_pinjaman
+                stokHabis:
+                  summary: Stok buku 0
+                  value:
+                    message: Stok buku habis.
+                    kode: stok_habis
+                sudahDipinjam:
+                  summary: Buku yang sama masih aktif dipinjam akun ini
+                  value:
+                    message: Buku ini sedang Anda pinjam.
+                    kode: sudah_dipinjam
+  /peminjaman/{id}/kembali:
+    post:
+      tags: [Peminjaman]
+      operationId: kembalikanBuku
+      summary: Mengembalikan buku yang dipinjam
+      description: >
+        Menambah stok buku 1 dan membebaskan satu slot dari batas 3 pinjaman
+        aktif. Hanya pemilik pinjaman yang dapat mengembalikan.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: ID peminjaman.
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Buku berhasil dikembalikan.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PeminjamanDibuat'
+        '401':
+          $ref: '#/components/responses/TidakTerautentikasi'
+        '404':
+          description: Pinjaman tidak ada, atau milik akun lain.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Pesan'
+        '409':
+          description: Pinjaman ini sudah dikembalikan sebelumnya.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PelanggaranAturan'
+              example:
+                message: Pinjaman ini sudah dikembalikan.
+                kode: sudah_dikembalikan
+  /buku/{id}:
+    delete:
+      tags: [Buku]
+      operationId: hapusBuku
+      summary: Menghapus buku (perilaku diperbarui oleh fitur ini)
+      description: Buku yang memiliki riwayat peminjaman tidak dapat dihapus.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Buku berhasil dihapus.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Pesan'
+        '401':
+          $ref: '#/components/responses/TidakTerautentikasi'
+        '404':
+          description: Buku tidak ditemukan.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Pesan'
+        '409':
+          description: Buku memiliki riwayat peminjaman.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PelanggaranAturan'
+              example:
+                message: Buku tidak dapat dihapus karena memiliki riwayat peminjaman.
+                kode: buku_dipakai
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+  responses:
+    TidakTerautentikasi:
+      description: Token tidak ada atau tidak valid.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Pesan'
+  schemas:
+    Pesan:
+      type: object
+      required: [message]
+      properties:
+        message:
+          type: string
+    PelanggaranAturan:
+      type: object
+      required: [message, kode]
+      properties:
+        message:
+          type: string
+        kode:
+          type: string
+          enum: [batas_pinjaman, stok_habis, sudah_dipinjam, sudah_dikembalikan, buku_dipakai]
+    KesalahanValidasi:
+      type: object
+      required: [message, errors]
+      properties:
+        message:
+          type: string
+        errors:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: string
+    BukuRingkas:
+      type: object
+      properties:
+        id:
+          type: integer
+        judul:
+          type: string
+        penulis:
+          type: string
+    Peminjaman:
+      type: object
+      required: [id, buku_id, tanggal_pinjam, jatuh_tempo, dikembalikan_pada, aktif]
+      properties:
+        id:
+          type: integer
+        buku_id:
+          type: integer
+        tanggal_pinjam:
+          type: string
+          format: date
+          example: '2026-11-29'
+        jatuh_tempo:
+          type: string
+          format: date
+          example: '2026-12-06'
+        dikembalikan_pada:
+          type: string
+          format: date-time
+          nullable: true
+        aktif:
+          type: boolean
+          nullable: true
+          description: true selama pinjaman berjalan, null setelah dikembalikan.
+        buku:
+          $ref: '#/components/schemas/BukuRingkas'
+    PeminjamanDibuat:
+      type: object
+      required: [message, data]
+      properties:
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/Peminjaman'
