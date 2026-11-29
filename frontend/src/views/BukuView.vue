@@ -15,6 +15,7 @@ const form = ref(kosong())
 const editId = ref(null)
 const errors = ref({})
 const pesan = ref('')
+const galat = ref('')
 
 async function muat() {
   const { data } = await http.get('/buku')
@@ -50,11 +51,29 @@ function ubah(b) {
   form.value = { judul: b.judul, penulis: b.penulis, tahun_terbit: b.tahun_terbit, stok: b.stok }
 }
 
+async function pinjam(b) {
+  pesan.value = ''
+  galat.value = ''
+  try {
+    await http.post('/peminjaman', { buku_id: b.id })
+    pesan.value = `Berhasil meminjam "${b.judul}". Jatuh tempo 7 hari lagi.`
+    await muat()
+  } catch (e) {
+    galat.value = e.response?.data?.message ?? 'Gagal meminjam buku.'
+  }
+}
+
 async function hapus(b) {
   if (!confirm(`Hapus "${b.judul}"?`)) return
-  await http.delete(`/buku/${b.id}`)
-  pesan.value = 'Buku berhasil dihapus.'
-  await muat()
+  pesan.value = ''
+  galat.value = ''
+  try {
+    await http.delete(`/buku/${b.id}`)
+    pesan.value = 'Buku berhasil dihapus.'
+    await muat()
+  } catch (e) {
+    galat.value = e.response?.data?.message ?? 'Gagal menghapus buku.'
+  }
 }
 
 onMounted(muat)
@@ -64,6 +83,7 @@ onMounted(muat)
   <section>
     <h2>Daftar Buku</h2>
     <p v-if="pesan" class="ok">{{ pesan }}</p>
+    <p v-if="galat" class="error">{{ galat }}</p>
 
     <form @submit.prevent="simpan">
       <h3>{{ editId ? 'Ubah Buku' : 'Tambah Buku' }}</h3>
@@ -82,7 +102,7 @@ onMounted(muat)
       <tbody>
         <tr v-for="b in daftar" :key="b.id">
           <td>{{ b.judul }}</td><td>{{ b.penulis }}</td><td>{{ b.tahun_terbit }}</td><td>{{ b.stok }}</td>
-          <td><button @click="ubah(b)">Ubah</button> <button @click="hapus(b)">Hapus</button></td>
+          <td><button :disabled="b.stok < 1" @click="pinjam(b)">Pinjam</button> <button @click="ubah(b)">Ubah</button> <button @click="hapus(b)">Hapus</button></td>
         </tr>
         <tr v-if="daftar.length === 0"><td colspan="5">Belum ada data.</td></tr>
       </tbody>

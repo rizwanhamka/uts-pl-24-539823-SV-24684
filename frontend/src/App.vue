@@ -15,6 +15,10 @@ async function logout() {
 <template>
   <header v-if="route.name !== 'login'" class="bar">
     <strong>Perpustakaan Mini</strong>
+    <nav>
+      <RouterLink :to="{ name: 'buku' }">Buku</RouterLink>
+      <RouterLink :to="{ name: 'pinjaman' }">Pinjaman Saya</RouterLink>
+    </nav>
     <button @click="logout">Logout</button>
   </header>
   <main><RouterView /></main>
