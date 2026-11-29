@@ -52,6 +52,27 @@ class PeminjamanController extends Controller
         ], 201);
     }
 
+    public function kembali(Request $request, int $id): JsonResponse
+    {
+        try {
+            $peminjaman = $this->service->kembalikan($request->user(), $id);
+        } catch (PeminjamanDitolak $e) {
+            return $this->ditolak($request, 'peminjaman.return', $e);
+        }
+
+        Log::info('Buku dikembalikan', [
+            'actor' => Actor::label($request->user()),
+            'action' => 'peminjaman.return',
+            'peminjaman_id' => $peminjaman->id,
+            'buku_id' => $peminjaman->buku_id,
+        ]);
+
+        return response()->json([
+            'message' => 'Buku berhasil dikembalikan.',
+            'data' => $peminjaman->load('buku:id,judul,penulis'),
+        ]);
+    }
+
     private function ditolak(Request $request, string $action, PeminjamanDitolak $e): JsonResponse
     {
         Log::warning('Peminjaman ditolak', [

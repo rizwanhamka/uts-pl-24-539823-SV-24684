@@ -12,4 +12,5 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::apiResource('buku', BukuController::class);
     Route::get('/peminjaman', [PeminjamanController::class, 'index']);
     Route::post('/peminjaman', [PeminjamanController::class, 'store']);
+    Route::post('/peminjaman/{id}/kembali', [PeminjamanController::class, 'kembali'])->whereNumber('id');
 });
