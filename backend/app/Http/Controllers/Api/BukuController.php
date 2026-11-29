@@ -60,6 +60,21 @@ class BukuController extends Controller
     }
     public function destroy(Request $request, Buku $buku): JsonResponse
     {
+        // FK RESTRICT di database sudah menolak, tetapi tanpa pemeriksaan ini hasilnya galat 500.
+        if ($buku->peminjaman()->exists()) {
+            Log::warning('Hapus buku ditolak', [
+                'actor' => Actor::label($request->user()),
+                'action' => 'buku.delete',
+                'reason' => 'buku_dipakai',
+                'buku_id' => $buku->id,
+            ]);
+
+            return response()->json([
+                'message' => 'Buku tidak dapat dihapus karena memiliki riwayat peminjaman.',
+                'kode' => 'buku_dipakai',
+            ], 409);
+        }
+
         $buku->delete();
 
         Log::info('Buku dihapus', [
