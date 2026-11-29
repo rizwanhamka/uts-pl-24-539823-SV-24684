@@ -55,4 +55,25 @@ class PeminjamanService
             ]);
         });
     }
+
+    public function kembalikan(User $user, int $peminjamanId): Peminjaman
+    {
+        return DB::transaction(function () use ($user, $peminjamanId) {
+            // Filter user_id: pinjaman milik akun lain tampak seperti tidak ada (404).
+            $peminjaman = Peminjaman::where('user_id', $user->id)
+                ->whereKey($peminjamanId)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($peminjaman->dikembalikan_pada !== null) {
+                throw new PeminjamanDitolak('sudah_dikembalikan', 'Pinjaman ini sudah dikembalikan.', 409);
+            }
+
+            Buku::whereKey($peminjaman->buku_id)->increment('stok');
+
+            $peminjaman->update(['dikembalikan_pada' => now(), 'aktif' => null]);
+
+            return $peminjaman;
+        });
+    }
 }
