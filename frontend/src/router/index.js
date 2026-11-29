@@ -1,12 +1,14 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import LoginView from '../views/LoginView.vue'
 import BukuView from '../views/BukuView.vue'
+import PinjamanView from '../views/PinjamanView.vue'
 
 const router = createRouter({
   history: createWebHistory(),
   routes: [
     { path: '/login', name: 'login', component: LoginView },
     { path: '/', name: 'buku', component: BukuView, meta: { requiresAuth: true } },
+    { path: '/pinjaman', name: 'pinjaman', component: PinjamanView, meta: { requiresAuth: true } },
   ],
 })
 
