@@ -1,15 +1,17 @@
 name: uts-pl
 x-logging: &default-logging
-    driver: json-file
-    options:
-      max-size: "10m"
-      max-file: "3"
-    
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   db:
-    image: mysql:8.4
+    image: mysql:8.4.13
     container_name: uts-db
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
     environment:
       MYSQL_DATABASE: ${DB_DATABASE}
       MYSQL_USER: ${DB_USERNAME}
@@ -32,6 +34,8 @@ services:
     image: uts-backend:local
     container_name: uts-backend
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
     depends_on:
       db:
         condition: service_healthy
@@ -51,8 +55,6 @@ services:
       RUN_SEED: "true"
       SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL}
       SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD}
-    ports:
-      - "${BACKEND_PORT:-8000}:8000"
     networks: [appnet]
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:8000/health"]
@@ -70,14 +72,16 @@ services:
     image: uts-frontend:local
     container_name: uts-frontend
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
     depends_on:
       backend:
         condition: service_healthy
     ports:
-      - "${FRONTEND_PORT:-8080}:80"
+      - "127.0.0.1:${FRONTEND_PORT:-8080}:8080"
     networks: [appnet]
     healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/"]
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/"]
       interval: 10s
       timeout: 5s
       retries: 3

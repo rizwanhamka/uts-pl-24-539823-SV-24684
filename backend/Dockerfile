@@ -1,31 +1,48 @@
 # syntax=docker/dockerfile:1
-FROM dunglas/frankenphp:1.11-php8.4
 
-LABEL org.opencontainers.image.source="https://github.com/rizwanhamka/uts-pl-24-539823-sv-24684"
+FROM dunglas/frankenphp:1.14.2-php8.4.29-alpine AS base
 
-# Ekstensi PHP untuk Laravel + MySQL
-RUN install-php-extensions pdo_mysql opcache zip
+# Perbarui paket OS Alpine (tambal CVE yang sudah memiliki fix) dan pasang ekstensi PHP
+RUN apk upgrade --no-cache \
+    && install-php-extensions pdo_mysql opcache zip
 
-# Composer dengan versi dikunci
-COPY --from=composer:2.8 /usr/bin/composer /usr/bin/composer
-
+# ---- Tahap 1: pasang dependensi Composer (tidak ikut ke image runtime) ----
+FROM base AS deps
+COPY --from=composer:2.8.12 /usr/bin/composer /usr/bin/composer
 WORKDIR /app
 
-# 1) Salin HANYA composer.json dan composer.lock, lalu pasang dependensi.
-#    Lapisan ini tetap di-cache selama kedua berkas tidak berubah.
 COPY composer.json composer.lock ./
 RUN composer install --no-dev --no-scripts --no-autoloader --no-interaction --prefer-dist
 
-# 2) Baru salin kode aplikasi
 COPY . .
-RUN composer dump-autoload --optimize --no-dev \
-    && mkdir -p storage/framework/cache/data storage/framework/sessions storage/framework/views storage/logs bootstrap/cache \
+RUN composer dump-autoload --optimize --no-dev
+
+# ---- Tahap 2: image runtime non-root ----
+FROM base AS runtime
+
+LABEL org.opencontainers.image.source="https://github.com/rizwanhamka/uts-pl-24-539823-sv-24684"
+
+RUN addgroup -S -g 10001 app \
+    && adduser -S -D -H -u 10001 -G app app \
+    && mkdir -p /app /data/caddy /config/caddy \
+    && chown -R app:app /app /data/caddy /config/caddy
+
+WORKDIR /app
+
+COPY --chown=app:app . .
+COPY --from=deps --chown=app:app /app/vendor ./vendor
+COPY --from=deps --chown=app:app /app/bootstrap/cache ./bootstrap/cache
+
+RUN mkdir -p storage/framework/cache/data storage/framework/sessions storage/framework/views storage/logs bootstrap/cache \
+    && chown -R app:app storage bootstrap/cache \
     && chmod -R ug+rwx storage bootstrap/cache
 
-COPY Caddyfile /etc/frankenphp/Caddyfile
-COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
+COPY --chown=app:app Caddyfile /etc/frankenphp/Caddyfile
+COPY --chown=app:app docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 RUN sed -i 's/\r$//' /usr/local/bin/docker-entrypoint.sh \
-    && chmod +x /usr/local/bin/docker-entrypoint.sh
+    && chmod 755 /usr/local/bin/docker-entrypoint.sh
+
+USER app
 
 EXPOSE 8000
 
