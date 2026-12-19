@@ -1,5 +1,7 @@
 {
 	frankenphp
+	admin off
+	auto_https off
 }
 
 :8000 {
